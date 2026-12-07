@@ -1,7 +1,7 @@
 # Exceções ao gate do Trivy (ADR 0008). Cada uma tem motivo, escopo e data para expirar
 # (exp:): depois dela, a CVE volta a barrar o CI e força a atualização.
 
-# brotli-libs nas imagens atuais do Vaultwarden 1.37.4 e Actual 26.10.0. O fix
-# já existe no Alpine, mas os mantenedores ainda não republicaram tags estáveis
-# com 1.2.1-r0; remover assim que houver release oficial atualizada.
-CVE-2026-111497 exp:2026-11-15
+# cross-spawn 7.0.6 dentro do Actual (26.11.0 e 26.12.0). A falha é injeção de comando
+# só no Windows (tratamento de argumentos do cmd.exe); a imagem é Linux/Alpine. O fix
+# (7.1.0) depende de o Actual atualizar a dependência; remover quando sair a release.
+CVE-2026-137199 exp:2027-01-15
