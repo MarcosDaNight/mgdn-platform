@@ -82,7 +82,7 @@ services:
     mem_limit: 256m
 
   blocky:
-    image: spx01/blocky:v0.35.0@sha256:4f165b63db0d76c96ecc47c7a8f57caeedc003a912bdce29abb0e283ce02e16b
+    image: spx01/blocky:v0.38.0@sha256:04a5467be7b950b04e0070a50bf6d5e8b701f60ca58dc5753f514390dc884092
     restart: unless-stopped
     ports:
       - "53:53/udp"
