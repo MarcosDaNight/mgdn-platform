@@ -208,7 +208,7 @@ services:
   # Timoneiro: app de estudo (CKA e Linux) com repetição espaçada, código em
   # github.com/MarcosDaNight/mgdn-study (ADR 0016). Só pela tailnet.
   estudo:
-    image: ghcr.io/marcosdanight/mgdn-study:3653824ffd7d5c7d832ca8f55ac7a20b1bbf6752@sha256:fee8d51439f990cb9ba8f047710717ec4daf2a3d4a8ec0f245cd2f30ce59bbc4
+    image: ghcr.io/marcosdanight/mgdn-study:bd2ff882c5d8ae378697777b9d1d7e5016356c11@sha256:f1fdaf3e4e51157eab6323619f3351b850d4ee25eb118c51fbe8390cbf4685fc
     restart: unless-stopped
     environment:
       # Atrás do Traefik o Node só vê http://: sem ORIGIN, o SvelteKit rejeita os POSTs (CSRF).
