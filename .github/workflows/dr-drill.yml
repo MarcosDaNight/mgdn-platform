@@ -44,11 +44,16 @@ jobs:
           for svc in $(python3 scripts/apps.py backup | cut -f1); do
             args+=(--target "$svc=$RUNNER_TEMP/$svc")
           done
-          restored=$(scripts/restore.sh "${args[@]}" | sed -n 's/^restored=//p')
+          # Como root, igual à produção: o tar preserva dono e permissões do backup. Como o
+          # usuário do runner (uid 1001), os arquivos ficavam dele e um app que roda com outro
+          # usuário (o Timoneiro roda como node, uid 1000) não conseguia gravar no próprio
+          # banco ("attempt to write a readonly database"; drill de 2026-12).
+          restored=$(sudo --preserve-env=BACKUP_BUCKET,BACKUP_ACCESS_KEY,BACKUP_SECRET_KEY,BACKUP_AGE_IDENTITY \
+            scripts/restore.sh "${args[@]}" | sed -n 's/^restored=//p')
           data="$RUNNER_TEMP/headscale"
           acmedata="$RUNNER_TEMP/traefik"
           certs=0
-          [[ ! -s "$acmedata/acme.json" ]] || certs=$(jq '[.[].Certificates // [] | length] | add' "$acmedata/acme.json")
+          ! sudo test -s "$acmedata/acme.json" || certs=$(sudo cat "$acmedata/acme.json" | jq '[.[].Certificates // [] | length] | add')
 
           # Mesma config de produção, mas local: HTTP em 8080 e sem ACME.
           sed -e 's#^server_url: .*#server_url: http://127.0.0.1:8080#' \
@@ -71,7 +76,7 @@ jobs:
             svc=$(jq -r .service <<<"$app")
             dir="$RUNNER_TEMP/$svc"
             ready=$(jq -r .ready <<<"$app")
-            if [[ ! -e "$dir/${ready:-.}" || -z "$(ls -A "$dir" 2>/dev/null)" ]]; then
+            if ! sudo test -e "$dir/${ready:-.}" || [[ -z "$(sudo ls -A "$dir" 2>/dev/null)" ]]; then
               apps+="| $svc | ausente no backup |"$'\n'
               continue
             fi
@@ -84,7 +89,7 @@ jobs:
             curl -fsS -o /dev/null "$url" || { docker logs "drill-$svc" | tail -20; echo "::error::$svc não respondeu em $url"; exit 1; }
             summary=$(jq -r .summary <<<"$app")
             detail=""
-            [[ -z "$summary" ]] || detail=" ($(sqlite3 "$dir/${summary%%: *}" "${summary#*: }"))"
+            [[ -z "$summary" ]] || detail=" ($(sudo sqlite3 -readonly "$dir/${summary%%: *}" "${summary#*: }"))"
             apps+="| $svc | ok$detail |"$'\n'
           done < <(python3 scripts/apps.py drill)
           t1=$(date +%s)
