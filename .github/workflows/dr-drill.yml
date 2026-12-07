@@ -48,7 +48,7 @@ jobs:
           # usuário do runner (uid 1001), os arquivos ficavam dele e um app que roda com outro
           # usuário (o Timoneiro roda como node, uid 1000) não conseguia gravar no próprio
           # banco ("attempt to write a readonly database"; drill de 2026-12).
-          restored=$(sudo --preserve-env=BACKUP_BUCKET,BACKUP_ACCESS_KEY,BACKUP_SECRET_KEY,BACKUP_AGE_IDENTITY \
+          restored=$(sudo --preserve-env=BACKUP_ENDPOINT,BACKUP_REGION,BACKUP_BUCKET,BACKUP_ACCESS_KEY,BACKUP_SECRET_KEY,BACKUP_AGE_IDENTITY \
             scripts/restore.sh "${args[@]}" | sed -n 's/^restored=//p')
           data="$RUNNER_TEMP/headscale"
           acmedata="$RUNNER_TEMP/traefik"
