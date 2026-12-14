@@ -42,9 +42,9 @@ jobs:
       - name: promtool check config
         if: hashFiles(format('deploy/{0}/prometheus/prometheus.yml', matrix.role)) != ''
         run: docker compose run --rm --no-deps -T --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
-      - name: promtool test rules (SLO, GitOps, Watchdog, host, tailnet, home)
+      - name: promtool test rules (SLO, GitOps, Watchdog, host, tailnet)
         if: hashFiles(format('deploy/{0}/prometheus/tests/slo_test.yml', matrix.role)) != ''
-        run: docker compose run --rm --no-deps -T --entrypoint promtool -w /etc/prometheus/tests prometheus test rules slo_test.yml gitops_test.yml watchdog_test.yml host_test.yml tailnet_test.yml home_test.yml
+        run: docker compose run --rm --no-deps -T --entrypoint promtool -w /etc/prometheus/tests prometheus test rules slo_test.yml gitops_test.yml watchdog_test.yml host_test.yml tailnet_test.yml
       - name: amtool check-config
         if: hashFiles(format('deploy/{0}/alertmanager/alertmanager.yml', matrix.role)) != ''
         run: docker compose run --rm --no-deps -T --entrypoint amtool alertmanager check-config /etc/alertmanager/alertmanager.yml

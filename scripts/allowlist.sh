@@ -6,7 +6,8 @@
 # mgdn-allowlist.timer a cada 2 min.
 #
 # Falha fechada: sem nenhuma origem conhecida, ninguém passa. Se o DDNS não
-# resolver, mantém o último IP válido.
+# resolver, o IP de casa vem da tailnet (HOME_TAILNET_NODES); sem nenhum dos dois,
+# mantém o último IP válido.
 set -euo pipefail
 
 # shellcheck source=/dev/null
@@ -14,16 +15,15 @@ source /etc/mgdn-platform/env
 # Segredos decifrados pelo gitops-sync (ADR 0014); têm precedência sobre o env.
 # shellcheck source=/dev/null
 [[ ! -f /etc/mgdn-platform/secrets.env ]] || source /etc/mgdn-platform/secrets.env
+# shellcheck source=/dev/null
+[[ ! -f /opt/mgdn-platform/deploy/common/platform.env ]] || source /opt/mgdn-platform/deploy/common/platform.env
 state=/var/lib/mgdn-platform/home_ip
-# Última resolução válida do DDNS, exportada para o alerta HomeDdnsStale: com o DDNS
-# quebrado o allowlist segue com o IP antigo e nada falha até o IP de casa mudar.
-resolved_at=/var/lib/mgdn-platform/home_ddns_resolved_at
-metrics_dir=/var/lib/mgdn-platform/metrics
+querylog_dir=/var/lib/docker/volumes/mgdn_blocky-logs/_data
 mkdir -p "${state%/*}"
 
 log() { echo "[allowlist] $*"; }
 
-if [[ -z "${HOME_DDNS_HOST:-}" && -z "${EXTRA_ALLOWED_CIDRS:-}" ]]; then
+if [[ -z "${HOME_DDNS_HOST:-}${HOME_TAILNET_NODES:-}${EXTRA_ALLOWED_CIDRS:-}" ]]; then
   log "HOME_DDNS_HOST não configurado; allowlist do host desativado"
   exit 0
 fi
@@ -33,7 +33,27 @@ is_public_ipv4() {
     [[ ! "$1" =~ ^(0|10|127)\.|^169\.254\.|^192\.168\.|^172\.(1[6-9]|2[0-9]|3[01])\.|^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]]
 }
 
+# tailnet_ip <aparelho>: IPv4 público de onde o aparelho fala direto com esta VM. Vem
+# de um handshake WireGuard autenticado, não de algo que o aparelho declara. Vazio se
+# estiver offline ou só pelo relay (DERP).
+tailnet_ip() {
+  timeout 20 tailscale ping -c 5 --timeout 3s "$1" 2>/dev/null |
+    sed -nE 's/.* via (([0-9]{1,3}\.){3}[0-9]{1,3}):[0-9]+ .*/\1/p' | head -1 || true
+}
+
+# silent <ip>: nenhuma consulta DNS desse IP nos últimos 30 min, pelo querylog do Blocky.
+silent() {
+  local since f files=()
+  since=$(date -d '-30 min' '+%F %T')
+  for f in "$querylog_dir/$(date -d '-30 min' +%F)_ALL.log" "$querylog_dir/$(date +%F)_ALL.log"; do
+    [[ -f "$f" ]] && files+=("$f")
+  done
+  ((${#files[@]})) || return 0
+  ! awk -F'\t' -v t="$since" -v ip="$1" '$1 >= t && $2 == ip { found = 1; exit } END { exit !found }' "${files[@]}"
+}
+
 previous=$(cat "$state" 2>/dev/null || true)
+ddns_ok=false
 if [[ -n "${HOME_DDNS_HOST:-}" ]]; then
   # Direto no 1.1.1.1: evita cache do resolvedor da VM e respeita o TTL curto do DDNS.
   resolved=$(dig +short +time=3 +tries=2 A "$HOME_DDNS_HOST" @1.1.1.1 | tail -1 || true)
@@ -42,18 +62,25 @@ if [[ -n "${HOME_DDNS_HOST:-}" ]]; then
       log "IP de casa: ${previous:-<nenhum>} -> $resolved"
       echo "$resolved" >"$state"
     fi
-    date +%s >"$resolved_at"
+    ddns_ok=true
   else
     log "AVISO: $HOME_DDNS_HOST não resolveu para um IPv4 público ('${resolved}'); mantendo ${previous:-<nenhum>}"
   fi
-  # Sem nenhuma resolução registrada vale 0: o alerta dispara, como deve.
-  mkdir -p "$metrics_dir"
-  cat >"$metrics_dir/.mgdn_allowlist.prom" <<METRICS
-# HELP mgdn_home_ddns_last_resolved_timestamp_seconds Última vez que HOME_DDNS_HOST resolveu para um IPv4 público.
-# TYPE mgdn_home_ddns_last_resolved_timestamp_seconds gauge
-mgdn_home_ddns_last_resolved_timestamp_seconds $(cat "$resolved_at" 2>/dev/null || echo 0)
-METRICS
-  mv "$metrics_dir/.mgdn_allowlist.prom" "$metrics_dir/mgdn_allowlist.prom"
+fi
+
+# Sem DDNS, o IP de casa é o de onde um aparelho de casa (ex.: o notebook) fala com a
+# VM pela tailnet. Fora de casa ele aparece com outro IP, então só troca quando o IP
+# atual parou de consultar o DNS: foi a operadora que mudou o IP de casa.
+if ! $ddns_ok && [[ -n "${HOME_TAILNET_NODES:-}" ]]; then
+  for node in ${HOME_TAILNET_NODES//,/ }; do
+    seen=$(tailnet_ip "$node")
+    if ! is_public_ipv4 "$seen" || [[ "$seen" == "$previous" ]]; then continue; fi
+    if silent "$previous"; then
+      log "IP de casa: ${previous:-<nenhum>} -> $seen (visto pelo $node na tailnet; o anterior está sem consultas há 30 min)"
+      echo "$seen" >"$state"
+      break
+    fi
+  done
 fi
 
 home_ip=$(cat "$state" 2>/dev/null || true)

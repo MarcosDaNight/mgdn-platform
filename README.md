@@ -341,7 +341,13 @@ Se a tailnet estiver fora:
 ### DDNS de casa pela Cloudflare (opcional)
 
 O allowlist da porta 53 segue o IP de casa por um hostname DDNS (`HOME_DDNS_HOST`). No
-No-IP gratuito, esse hostname expira se não for confirmado a cada 30 dias. A alternativa é
+No-IP gratuito, esse hostname expira se não for confirmado a cada 30 dias.
+
+Quando o DDNS não resolve, o allowlist usa os aparelhos de `HOME_TAILNET_NODES`
+(`deploy/common/platform.env`): o IP de casa passa a ser o IP de onde eles falam direto com a
+VM pela tailnet. Para um notebook fora de casa não levar o allowlist junto, o IP só troca se o
+atual estiver há 30 min sem consultas. Se a operadora mudar o IP com o aparelho desligado, a
+casa fica sem DNS até ele voltar à tailnet. O healthcheck avisa (`home_queries_30m=0`). A alternativa é
 um registro em `mgdn.com.br`, atualizado de casa pela API da Cloudflare, que não expira.
 
 - **Contrapartida:** o IP de casa passa a ficar ligado ao seu domínio no DNS público. Use um

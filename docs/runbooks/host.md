@@ -51,21 +51,6 @@ aviso repete uma vez por semana.
   `headscale nodes delete -i <id>`. O alerta some na próxima coleta.
 - Se é usado (ex.: um notebook guardado), basta conectá-lo uma vez.
 
-## HomeDdnsStale
-
-**O que significa:** o hostname em `HOME_DDNS_HOST` não resolve para um IPv4 público há mais
-de 1 h. Ainda não quebrou nada: o allowlist mantém o último IP. Quando a operadora trocar o
-IP de casa, a casa perde o DNS das duas VMs e cai no DNS reserva, sem bloqueio. Em
-13/12/2026 isso aconteceu 6 dias depois de o hostname do No-IP expirar.
-
-1. `dig mg-<...>.ddnsking.com @1.1.1.1`: `NOERROR` sem resposta indica hostname expirado.
-   Confirme-o em <https://my.noip.com>. Se o hostname existe, mas o IP não atualiza, o
-   culpado é o cliente DDNS do roteador.
-2. Se o IP de casa já mudou (`dig +short myip.opendns.com @resolver1.opendns.com` em casa,
-   comparado com `make allowlist`), libere-o na mão nas duas VMs até o DDNS voltar:
-   `echo <ip> | sudo tee /var/lib/mgdn-platform/home_ip && sudo systemctl start mgdn-allowlist`.
-3. Para não depender do No-IP: "DDNS de casa pela Cloudflare" no README.
-
 ## EgressMonthlyHigh / EgressDailyHigh
 
 Tráfego de saída da VM pela `eth0` acima de 20 GB em 30 dias, ou de 3 GB em 24 h. O normal
