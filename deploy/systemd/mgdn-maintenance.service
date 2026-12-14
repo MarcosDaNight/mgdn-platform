@@ -3,8 +3,12 @@ Description=mgdn-platform: limpeza semanal de disco (cache do apt, journal e ima
 
 [Service]
 Type=oneshot
+# Um `apt-get update` do apt-daily já ficou 29 dias travado na rede segurando o lock do
+# apt (dez/2026), e com ele o unattended-upgrades e esta limpeza. Mais de 1 dia é travado.
+ExecStart=-/usr/bin/pkill --older 86400 -x apt-get
 # O unattended-upgrades guarda cada .deb baixado (AutocleanInterval=0 no Ubuntu).
-ExecStart=/usr/bin/apt-get clean
+# O "-" deixa o resto da limpeza rodar se o apt estiver ocupado.
+ExecStart=-/usr/bin/apt-get clean
 ExecStart=/usr/bin/journalctl --vacuum-size=200M
 # Cada bump de imagem (Timoneiro, Dependabot, etc.) deixa a anterior no disco: o `compose up -d`
 # não as remove. Apaga as imagens que nenhum contêiner usa, menos as criadas na última semana
