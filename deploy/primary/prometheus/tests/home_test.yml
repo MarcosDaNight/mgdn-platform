@@ -1,0 +1,44 @@
+# Testes das regras da rede de casa: `promtool test rules`.
+rule_files:
+  - ../rules/home.yml
+
+evaluation_interval: 1m
+
+tests:
+  # Resolve a cada 2 min até os 30 min e quebra; o outro host resolve sempre.
+  - interval: 2m
+    input_series:
+      - series: 'mgdn_home_ddns_last_resolved_timestamp_seconds{host="primary"}'
+        values: "0+120x15 1800x60"
+      - series: 'mgdn_home_ddns_last_resolved_timestamp_seconds{host="secondary"}'
+        values: "0+120x75"
+    alert_rule_test:
+      - eval_time: 85m
+        alertname: HomeDdnsStale
+        exp_alerts: []
+      - eval_time: 95m
+        alertname: HomeDdnsStale
+        exp_alerts:
+          - exp_labels: {severity: warning, host: primary}
+            exp_annotations:
+              summary: "O DDNS de casa não resolve em primary há 1h 5m 0s"
+              description: "O allowlist segue com o último IP conhecido; se o IP de casa mudar, a casa perde o DNS. Confirme o hostname no No-IP e o DDNS do roteador."
+              runbook_url: https://github.com/MarcosDaNight/mgdn-platform/blob/main/docs/runbooks/host.md
+
+  # Nunca resolveu desde o deploy: a métrica vale 0 e o alerta dispara depois de 1 h.
+  - interval: 2m
+    input_series:
+      - series: 'mgdn_home_ddns_last_resolved_timestamp_seconds{host="secondary"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 55m
+        alertname: HomeDdnsStale
+        exp_alerts: []
+      - eval_time: 65m
+        alertname: HomeDdnsStale
+        exp_alerts:
+          - exp_labels: {severity: warning, host: secondary}
+            exp_annotations:
+              summary: "O DDNS de casa não resolve em secondary há 1h 5m 0s"
+              description: "O allowlist segue com o último IP conhecido; se o IP de casa mudar, a casa perde o DNS. Confirme o hostname no No-IP e o DDNS do roteador."
+              runbook_url: https://github.com/MarcosDaNight/mgdn-platform/blob/main/docs/runbooks/host.md

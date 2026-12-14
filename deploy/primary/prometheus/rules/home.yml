@@ -1,0 +1,16 @@
+# Acesso da rede de casa ao DNS: o allowlist (scripts/allowlist.sh) segue o IP de casa
+# pelo hostname DDNS e exporta a última resolução válida pelo textfile collector.
+groups:
+  - name: home
+    rules:
+      # Com o DDNS quebrado, o allowlist mantém o último IP e tudo segue funcionando até a
+      # operadora trocar o IP de casa. Aí a casa perde o DNS (incidente de 13/12/2026: o
+      # hostname do No-IP expirou em 07/12 e ninguém soube por 6 dias).
+      - alert: HomeDdnsStale
+        expr: time() - mgdn_home_ddns_last_resolved_timestamp_seconds > 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "O DDNS de casa não resolve em {{ $labels.host }} há {{ $value | humanizeDuration }}"
+          description: "O allowlist segue com o último IP conhecido; se o IP de casa mudar, a casa perde o DNS. Confirme o hostname no No-IP e o DDNS do roteador."
+          runbook_url: https://github.com/MarcosDaNight/mgdn-platform/blob/main/docs/runbooks/host.md

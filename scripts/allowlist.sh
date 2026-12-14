@@ -15,6 +15,10 @@ source /etc/mgdn-platform/env
 # shellcheck source=/dev/null
 [[ ! -f /etc/mgdn-platform/secrets.env ]] || source /etc/mgdn-platform/secrets.env
 state=/var/lib/mgdn-platform/home_ip
+# Última resolução válida do DDNS, exportada para o alerta HomeDdnsStale: com o DDNS
+# quebrado o allowlist segue com o IP antigo e nada falha até o IP de casa mudar.
+resolved_at=/var/lib/mgdn-platform/home_ddns_resolved_at
+metrics_dir=/var/lib/mgdn-platform/metrics
 mkdir -p "${state%/*}"
 
 log() { echo "[allowlist] $*"; }
@@ -38,9 +42,18 @@ if [[ -n "${HOME_DDNS_HOST:-}" ]]; then
       log "IP de casa: ${previous:-<nenhum>} -> $resolved"
       echo "$resolved" >"$state"
     fi
+    date +%s >"$resolved_at"
   else
     log "AVISO: $HOME_DDNS_HOST não resolveu para um IPv4 público ('${resolved}'); mantendo ${previous:-<nenhum>}"
   fi
+  # Sem nenhuma resolução registrada vale 0: o alerta dispara, como deve.
+  mkdir -p "$metrics_dir"
+  cat >"$metrics_dir/.mgdn_allowlist.prom" <<METRICS
+# HELP mgdn_home_ddns_last_resolved_timestamp_seconds Última vez que HOME_DDNS_HOST resolveu para um IPv4 público.
+# TYPE mgdn_home_ddns_last_resolved_timestamp_seconds gauge
+mgdn_home_ddns_last_resolved_timestamp_seconds $(cat "$resolved_at" 2>/dev/null || echo 0)
+METRICS
+  mv "$metrics_dir/.mgdn_allowlist.prom" "$metrics_dir/mgdn_allowlist.prom"
 fi
 
 home_ip=$(cat "$state" 2>/dev/null || true)
