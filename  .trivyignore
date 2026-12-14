@@ -1,6 +1,0 @@
-
-# apache2 2.4.71 dentro do FreshRSS 1.31.0-alpine (última estável, de 23/11). A falha
-# é no mod_http2, que essa imagem não carrega (`httpd -M`); o container nem publica
-# porta, só o Traefik fala com ele pela tailnet, em HTTP/1.1. O fix (2.4.72-r0) só
-# está na edge; remover quando sair a próxima release estável.
-CVE-2026-137827 exp:2027-01-15
