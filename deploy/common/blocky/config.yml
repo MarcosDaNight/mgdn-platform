@@ -40,10 +40,14 @@ customDNS:
 blocking:
   denylists:
     ads:
-      # HaGeZi Multi PRO: anúncios, rastreadores, telemetria, malware (~230k domínios).
+      # HaGeZi Multi PRO++: anúncios, rastreadores, telemetria, malware (~267k domínios).
+      # A PRO deixava passar de propósito ad.doubleclick.net, googleadservices.com,
+      # googletagmanager.com e c.amazon-adsystem.com, que o celular consultava (2026-12-21).
+      # Efeito colateral conhecido: clicar num anúncio patrocinado do Google (ou num link
+      # de afiliado) pode não abrir; se algo legítimo quebrar, libere em allowlists abaixo.
       # Use sempre o formato *wildcard* (`*.dominio`): no Blocky, uma entrada simples
       # `dominio` NÃO cobre subdomínios. Outras variantes: https://github.com/hagezi/dns-blocklists
-      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro.plus.txt
       # Bloqueios manuais, um por linha: `*.exemplo.com` (domínio + subdomínios),
       # `exemplo.com` (só o exato) ou `/regex/`.
       - |
