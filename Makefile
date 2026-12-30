@@ -121,8 +121,8 @@ status: ## Commit aplicado, containers, tailnet, timers, RAM e disco
 	  tailscale status 2>/dev/null | head -5; echo; \
 	  systemctl list-timers "mgdn-*" --no-pager; echo; free -h; df -h /'
 
-allowlist: ## IP de casa liberado (via DDNS) e últimas trocas
-	@$(SSH) 'sudo nft list set inet mgdn_allowlist allowed | grep -E "elements|allowed"; \
+allowlist: ## IP de casa e faixa liberados (ADR 0019) e últimas trocas
+	@$(SSH) 'for s in allowed dns_ranges; do sudo nft list set inet mgdn_allowlist $$s | grep -E "elements|set "; done; \
 	  sudo journalctl -u mgdn-allowlist --since "-7 days" -o short-iso | grep -E "IP de casa|AVISO" | tail -5'
 
 sync: ## Força o GitOps sync agora

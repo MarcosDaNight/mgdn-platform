@@ -72,7 +72,7 @@ flowchart LR
     end
     bkp[("Object Storage<br/>backups imutáveis")]
   end
-  lan -- "UDP/TCP 53<br/>allowlist via DDNS" --> b1
+  lan -- "UDP/TCP 53<br/>allowlist: faixa de casa" --> b1
   lan -. "secundário" .-> b2
   ts --> b1
   dev -. "controle<br/>headscale.mgdn.com.br" .-> tr
@@ -105,7 +105,8 @@ flowchart LR
 | **Object Storage** | br-se1 | backups cifrados com object lock de 30 dias |
 | **Cloudflare** | — | DNS público de `mgdn.com.br`, gerenciado como código |
 
-**Rede.** Na porta 53 pública, só o IP de casa é aceito. Ele é atualizado por DDNS. Fora de
+**Rede.** Na porta 53 pública, só a faixa da operadora de casa é aceita, com limite de consultas
+por IP ([ADR 0019](docs/adr/0019-dns-de-casa-pela-faixa-da-operadora.md)). Fora de
 casa, os aparelhos usam o Blocky (`100.64.0.1`, com `100.64.0.4` de reserva) pela tailnet.
 A porta 22 fica fechada para a internet, e o SSH também passa pela tailnet, verificando a
 chave do host contra o `deploy/ssh/known_hosts` do repositório.
@@ -241,7 +242,7 @@ check (período, grace e canais) e o teste de aceite estão no [runbook](docs/ru
   - imagens e Actions são fixadas por hash;
   - o Trivy roda em todo PR;
   - o Dependabot propõe as atualizações.
-- **Repositório público:** IP de casa, hostname do DDNS, URLs de healthcheck e tópicos do ntfy
+- **Repositório público:** IP e faixa de casa, hostname do DDNS, URLs de healthcheck e tópicos do ntfy
   nunca entram no Git em claro. O plano do Terraform no PR mostra só endereços, nunca valores.
 
 ## Operação
@@ -255,7 +256,7 @@ check (período, grace e canais) e o teste de aceite estão no [runbook](docs/ru
 | `make test` | resolve e bloqueia nas duas VMs (IPs públicos) e pela tailnet |
 | `make tailnet-nodes` | aparelhos na tailnet |
 | `make tailnet-register AUTH_ID=… NAME=…` | aprova (e nomeia) um aparelho novo |
-| `make allowlist` | IP de casa liberado na porta 53 e últimas trocas |
+| `make allowlist` | IP de casa e faixa liberados e últimas trocas |
 | `make querylog` / `make logs` | domínios bloqueados / logs dos containers |
 | `make tunnel` | Grafana, Prometheus, Alertmanager e API do Blocky em `localhost` |
 | `make backup` / `make backups` | backup agora / lista os backups no bucket |
@@ -338,20 +339,24 @@ Se a tailnet estiver fora:
 2. Acesse com `make ssh HOST=<IP público>`.
 3. Desligue a opção depois.
 
-### DDNS de casa pela Cloudflare (opcional)
+### IP de casa e DDNS pela Cloudflare (opcional)
 
-O allowlist da porta 53 segue o IP de casa por um hostname DDNS (`HOME_DDNS_HOST`). No
-No-IP gratuito, esse hostname expira se não for confirmado a cada 30 dias.
+A porta 53 aceita a faixa de onde a operadora sorteia o IP de casa (`HOME_DNS_CIDRS`, nos
+segredos), com limite de consultas por IP ([ADR 0019](docs/adr/0019-dns-de-casa-pela-faixa-da-operadora.md)).
+Por isso a troca de IP não derruba a casa. Se a operadora mudar a casa de faixa, o
+healthcheck avisa (`home_queries_30m=0`). Nesse caso, troque a faixa nos segredos das duas
+VMs (`scripts/secrets.sh set <papel> HOME_DNS_CIDRS`) e abra um PR.
 
-Quando o DDNS não resolve, o allowlist usa os aparelhos de `HOME_TAILNET_NODES`
-(`deploy/common/platform.env`): o IP de casa passa a ser o IP de onde eles falam direto com a
-VM pela tailnet. Para um notebook fora de casa não levar o allowlist junto, o IP só troca se o
-atual estiver há 30 min sem consultas. Se a operadora mudar o IP com o aparelho desligado, a
-casa fica sem DNS até ele voltar à tailnet. O healthcheck avisa (`home_queries_30m=0`). A alternativa é
-um registro em `mgdn.com.br`, atualizado de casa pela API da Cloudflare, que não expira.
+O SSH (porta 22, só no break-glass) aceita apenas o IP exato de casa. Esse IP vem dos
+aparelhos de `HOME_TAILNET_NODES` (`deploy/common/platform.env`): é o IP de onde eles
+falam direto com a VM pela tailnet. Para um notebook fora de casa não levar o allowlist
+junto, o IP só troca se o atual estiver há 30 min sem consultas.
+
+O IP exato também pode vir de um registro em `mgdn.com.br`, atualizado de casa pela API da
+Cloudflare (`HOME_DDNS_HOST`).
 
 - **Contrapartida:** o IP de casa passa a ficar ligado ao seu domínio no DNS público. Use um
-  nome difícil de adivinhar; o No-IP também publica o IP, só que sob um domínio genérico.
+  nome difícil de adivinhar.
 - **Requisito:** um computador Linux sempre ligado em casa. O roteador não serve, porque em
   geral só fala com o No-IP e o DynDNS.
 
@@ -371,16 +376,14 @@ Para trocar:
    loginctl enable-linger "$USER"   # roda mesmo sem sessão aberta
    ```
 
-5. Troque `HOME_DDNS_HOST` nos segredos das duas VMs pelo `DDNS_NAME` e abra um PR. As VMs
-   passam a seguir o nome novo em até ~2 min.
-6. Confira com `make allowlist`. Depois, apague o hostname no No-IP e tire o item dele do
-   checklist mensal.
+5. Grave o `DDNS_NAME` em `HOME_DDNS_HOST` nos segredos das duas VMs e abra um PR. As VMs
+   passam a seguir o nome em até ~2 min.
+6. Confira com `make allowlist`.
 
 ### Checklist mensal
 
 Todo dia 1º, uma issue lista o que não dá para automatizar:
 
-- o hostname no No-IP (até a troca pelo DDNS da Cloudflare);
 - os checks do healthchecks.io;
 - a issue do DR drill;
 - aparelhos estranhos na tailnet (os sumidos há 30 dias já viram alerta);
@@ -411,6 +414,7 @@ credenciais viraram issues automáticas (`.github/deadlines.yml`).
 | [0016](docs/adr/0016-app-proprio-e-imagem-no-ghcr.md) | App próprio (estudo) e imagem publicada no ghcr.io |
 | [0017](docs/adr/0017-principal-com-4gb.md) | VM principal com 4 GB de RAM |
 | [0018](docs/adr/0018-monitor-de-precos.md) | Monitor de preços (precos), encerrada |
+| [0019](docs/adr/0019-dns-de-casa-pela-faixa-da-operadora.md) | DNS de casa pela faixa da operadora |
 
 As fontes por trás de cada decisão (SRE, GitOps, Tailscale, Let's Encrypt etc.) estão em
 [`docs/referencias.md`](docs/referencias.md).
@@ -456,7 +460,7 @@ scripts/
   ssh-hostkey.sh           gera a chave SSH de um host nos segredos e no known_hosts
   tf-apply.sh              `make apply`: plano salvo, confirmação e drain automático
   tailnet-join.sh          registra a VM na tailnet
-  allowlist.sh             porta 53 pública só para o IP de casa (DDNS)
+  allowlist.sh             porta 53 só para a faixa de casa; SSH só para o IP de casa
   healthcheck.sh           DNS, bloqueio, tráfego de casa, disco, Headscale, DNS da tailnet, apps
   apps.py                  lê os labels mgdn.* para backup, restore, healthcheck e DR drill
   new-app.py               `make new-app`: serviço, rota no Traefik e nome no Blocky

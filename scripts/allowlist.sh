@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Allowlist de origem da VM: só o IP atual de casa (via DDNS) e os CIDRs extras
-# podem falar com o DNS (53) e o SSH (22). O Security Group deixa essas portas
+# Allowlist de origem da VM (ADR 0019). O Security Group deixa as portas 22 e 53
 # abertas; quem filtra é esta tabela nftables, recriada a cada execução numa única
 # transação (sem janela aberta). Executado no boot (antes do Docker) e pelo
 # mgdn-allowlist.timer a cada 2 min.
 #
-# Falha fechada: sem nenhuma origem conhecida, ninguém passa. Se o DDNS não
-# resolver, o IP de casa vem da tailnet (HOME_TAILNET_NODES); sem nenhum dos dois,
-# mantém o último IP válido.
+# - DNS (53): a faixa de onde a operadora sorteia o IP de casa (HOME_DNS_CIDRS), com
+#   limite de consultas por IP, para a troca de IP não derrubar a casa. O IP exato de
+#   casa e os CIDRs extras passam sem limite.
+# - SSH (22): só o IP exato de casa e os CIDRs extras. O IP de casa vem do DDNS
+#   (HOME_DDNS_HOST), se houver, ou da tailnet (HOME_TAILNET_NODES); sem nenhum dos
+#   dois, fica o último IP válido.
+#
+# Falha fechada: sem nenhuma origem conhecida, ninguém passa.
 set -euo pipefail
 
 # shellcheck source=/dev/null
@@ -23,8 +27,8 @@ mkdir -p "${state%/*}"
 
 log() { echo "[allowlist] $*"; }
 
-if [[ -z "${HOME_DDNS_HOST:-}${HOME_TAILNET_NODES:-}${EXTRA_ALLOWED_CIDRS:-}" ]]; then
-  log "HOME_DDNS_HOST não configurado; allowlist do host desativado"
+if [[ -z "${HOME_DDNS_HOST:-}${HOME_TAILNET_NODES:-}${HOME_DNS_CIDRS:-}${EXTRA_ALLOWED_CIDRS:-}" ]]; then
+  log "nenhuma origem configurada; allowlist do host desativado"
   exit 0
 fi
 
@@ -85,9 +89,15 @@ fi
 
 home_ip=$(cat "$state" 2>/dev/null || true)
 extra=${EXTRA_ALLOWED_CIDRS:-}
+ranges=${HOME_DNS_CIDRS:-}
 elements=$(echo "$home_ip ${extra//,/ }" | xargs | tr ' ' ',')
+dns_elements=$(echo "${ranges//,/ }" | xargs | tr ' ' ',')
 iface=$(ip route show default | awk '{print $5; exit}')
 
+# Na faixa, cada IP tem um limite de pacotes DNS; o excedente é descartado. O pico
+# da casa foi ~40 consultas/s (querylog, dez/2026), então o limite só pesa para um
+# vizinho da operadora usando o resolvedor, ou para um ataque de amplificação que
+# forje um IP da faixa.
 nft -f - <<EOF
 table inet mgdn_allowlist
 delete table inet mgdn_allowlist
@@ -97,21 +107,39 @@ table inet mgdn_allowlist {
     flags interval
     ${elements:+elements = { $elements }}
   }
+  set dns_ranges {
+    type ipv4_addr
+    flags interval
+    ${dns_elements:+elements = { $dns_elements }}
+  }
+  set dns_rate {
+    type ipv4_addr
+    size 4096
+    flags dynamic,timeout
+    timeout 1m
+  }
   # SSH e DNS atendidos direto pelo host (docker-proxy). Métricas (4000 Blocky,
   # 9093 Alertmanager, 9100 node-exporter) nunca pela interface pública: só tailnet.
   chain input {
     type filter hook input priority filter - 10; policy accept;
-    iifname "$iface" meta l4proto { tcp, udp } th dport { 22, 53 } ip saddr != @allowed drop
     iifname "$iface" tcp dport { 4000, 9093, 9100 } drop
+    iifname "$iface" meta l4proto { tcp, udp } th dport 22 ip saddr != @allowed drop
+    iifname "$iface" meta l4proto { tcp, udp } th dport 53 jump dns
   }
   # Portas publicadas pelo Docker (após o DNAT)
   chain forward {
     type filter hook forward priority filter - 10; policy accept;
-    iifname "$iface" meta l4proto { tcp, udp } th dport 53 ip saddr != @allowed drop
     iifname "$iface" tcp dport { 4000, 9093, 9100 } drop
+    iifname "$iface" meta l4proto { tcp, udp } th dport 53 jump dns
+  }
+  chain dns {
+    ip saddr @allowed return
+    ip saddr @dns_ranges update @dns_rate { ip saddr limit rate over 60/second burst 300 packets } drop
+    ip saddr @dns_ranges return
+    drop
   }
 }
 EOF
 
-[[ -z "$elements" ]] && log "AVISO: nenhuma origem conhecida — DNS e SSH bloqueados para todos (falha fechada)"
+[[ -z "$elements$dns_elements" ]] && log "AVISO: nenhuma origem conhecida — DNS e SSH bloqueados para todos (falha fechada)"
 exit 0

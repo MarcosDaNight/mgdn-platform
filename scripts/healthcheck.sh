@@ -114,7 +114,7 @@ fi
 
 echo "[healthcheck] $status resolve=${resolve:-none} block=${block:-none} home_queries_${idle_window_min}m=${home} disk=${disk}% headscale=${headscale} tailnet_dns=${tailnet_dns} apps=${apps:-none}"
 ((disk >= disk_max_pct)) && echo "[healthcheck] disco em ${disk}% — veja 'docker system df' e 'du -xh / | sort -h | tail'"
-[[ "$home" == "0" ]] && echo "[healthcheck] nenhuma consulta da rede de casa em ${idle_window_min} min — DDNS do roteador desatualizado? veja 'make allowlist'"
+[[ "$home" == "0" ]] && echo "[healthcheck] nenhuma consulta da rede de casa em ${idle_window_min} min — a operadora mudou a casa de faixa (HOME_DNS_CIDRS)? veja 'make allowlist'"
 
 if [[ -n "${HEALTHCHECK_URL:-}" ]]; then
   curl -fsS -m 10 --retry 3 -o /dev/null "${HEALTHCHECK_URL}${suffix}" || true
