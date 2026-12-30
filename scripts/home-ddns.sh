@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# DDNS de casa pela Cloudflare, opcional: substitui o hostname do No-IP, que expira se
-# não for confirmado a cada 30 dias. Roda num computador sempre ligado em casa, pelo
+# DDNS de casa pela Cloudflare, opcional: fonte do IP exato de casa (SSH) sem depender
+# da tailnet; o DNS de casa já segue a faixa da operadora (ADR 0019). Roda num computador
+# sempre ligado em casa, pelo
 # timer de usuário deploy/home/mgdn-home-ddns.timer, e mantém um registro A em
 # mgdn.com.br com o IP público atual. As VMs leem esse nome em HOME_DDNS_HOST.
 #

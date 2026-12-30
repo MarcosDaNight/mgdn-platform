@@ -11,7 +11,7 @@ ocasionais de resolução.
 ## Diagnóstico (da sua máquina, na tailnet)
 1. `make test`: quais resolvedores respondem? (principal, secundária, tailnet)
 2. Se nenhum responde pelos IPs públicos, mas a tailnet responde, é o allowlist de casa:
-   `make allowlist` (o DDNS acompanha o IP atual?). Veja também `dns-resolver-down.md`.
+   `make allowlist`: o IP atual de casa está dentro da faixa (`HOME_DNS_CIDRS`, ADR 0019)? Veja também `dns-resolver-down.md`.
 3. Se nada responde, veja o healthchecks.io (as VMs estão vivas?) e o console da Magalu.
 4. `make status` e `make status HOST=mgdn-secondary`: containers, RAM e disco.
 5. `make logs` (Blocky): erros de upstream (DoH)? Se Cloudflare e Quad9 falham juntos,

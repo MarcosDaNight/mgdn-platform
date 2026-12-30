@@ -62,11 +62,16 @@ check() {
         err=1
       }
       ;;
-    EXTRA_ALLOWED_CIDRS)
+    EXTRA_ALLOWED_CIDRS | HOME_DNS_CIDRS)
       [[ "$value" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}(,([0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2})*$ ]] || {
-        echo "[secrets] linha $n: EXTRA_ALLOWED_CIDRS deve ser uma lista de CIDRs IPv4 separada por vírgulas" >&2
+        echo "[secrets] linha $n: $key deve ser uma lista de CIDRs IPv4 separada por vírgulas" >&2
         err=1
       }
+      # A faixa de casa abre o DNS para os vizinhos da operadora: no máximo uma /16.
+      if [[ "$key" == HOME_DNS_CIDRS ]] && grep -qE '/([0-9]|1[0-5])(,|$)' <<<"$value"; then
+        echo "[secrets] linha $n: HOME_DNS_CIDRS aceita faixas de /16 a /32" >&2
+        err=1
+      fi
       ;;
     BACKUP_AGE_IDENTITY)
       [[ "$value" =~ ^AGE-SECRET-KEY-1[0-9A-Z]{58}$ ]] || {
